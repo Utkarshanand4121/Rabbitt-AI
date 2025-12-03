@@ -1,8 +1,25 @@
-import Anthropic from '@anthropic-ai/sdk';
+import Anthropic from "@anthropic-ai/sdk";
 
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-});
+let anthropic = null;
+
+const getAnthropicClient = () => {
+  if (!anthropic) {
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    console.log(
+      "🔑 API Key Check:",
+      apiKey ? `Loaded (${apiKey.length} chars)` : "MISSING"
+    );
+
+    if (!apiKey) {
+      throw new Error("ANTHROPIC_API_KEY is not set in environment variables");
+    }
+
+    anthropic = new Anthropic({
+      apiKey: apiKey,
+    });
+  }
+  return anthropic;
+};
 
 export const extractEntitiesWithAI = async (meetingSummary) => {
   const prompt = `You are an expert CRM data extraction assistant. Analyze the following sales meeting summary and extract structured CRM data.
@@ -49,33 +66,35 @@ Rules:
 JSON Output:`;
 
   try {
-    const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+    const anthropicClient = getAnthropicClient();
+    const message = await anthropicClient.messages.create({
+      model: "claude-sonnet-4-20250514",
       max_tokens: 2000,
-      messages: [{
-        role: 'user',
-        content: prompt
-      }]
+      messages: [
+        {
+          role: "user",
+          content: prompt,
+        },
+      ],
     });
 
     const responseText = message.content[0].text;
-    
+
     // Extract JSON from response (handles cases where AI adds markdown)
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      throw new Error('No valid JSON found in AI response');
+      throw new Error("No valid JSON found in AI response");
     }
 
     const extractedData = JSON.parse(jsonMatch[0]);
-    
+
     return {
       success: true,
       data: extractedData,
-      rawResponse: responseText
+      rawResponse: responseText,
     };
-
   } catch (error) {
-    console.error('AI Extraction Error:', error);
+    console.error("AI Extraction Error:", error);
     throw new Error(`Failed to extract data: ${error.message}`);
   }
 };
